@@ -3,7 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>รายงานภาษีซื้อ-ภาษีขาย | V-pack</title>
+<title>รายงานภาษีซื้อ-ขาย / หัก ณ ที่จ่าย | V-pack</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%237030A0'/%3E%3Ctext x='32' y='45' font-size='38' font-family='Tahoma' font-weight='bold' fill='white' text-anchor='middle'%3E%25%3C/text%3E%3C/svg%3E">
 <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
 <style>
   :root{--b:#1F4E78;--g:#375623;--line:#d0d7de;--bg:#f5f7fa;--red:#c00000}
@@ -34,6 +35,10 @@
   td.c{text-align:center}
   tr.tot td{background:#ddebf7;font-weight:bold}
   table.buy tr.tot td{background:#e2efda}
+  table.pnd3 th,table.pnd53 th,th.w{background:#7030A0} table.pnd3 tr.tot td,table.pnd53 tr.tot td{background:#ece2f5}
+  table.recv th,th.r{background:#C55A11} table.recv tr.tot td{background:#fbe5d6}
+  .tag.pnd3,.tag.pnd53{background:#7030A0} .tag.recv{background:#C55A11}
+  td.k{cursor:pointer;text-decoration:underline dotted}
   tr.click{cursor:pointer} tr.click:hover td{background:#fffbe6}
   .neg{color:var(--red)}
   .note{color:#a15c00}
@@ -55,7 +60,7 @@
 </head>
 <body>
 <header>
-  <h1>รายงานภาษีซื้อ - ภาษีขาย</h1>
+  <h1>รายงานภาษีซื้อ-ขาย / หัก ณ ที่จ่าย</h1>
   <span>ปี พ.ศ. <select id="year"></select></span>
   <span class="sp"></span>
   <span id="status"></span>
@@ -63,7 +68,8 @@
   <button id="btnSet" title="ตั้งค่า URL Apps Script">⚙</button>
 </header>
 <nav>
-  <button data-tab="sum" class="on">สรุปรายเดือน</button>
+  <button data-tab="sum" class="on">สรุป VAT</button>
+  <button data-tab="wht">สรุปหัก ณ ที่จ่าย</button>
   <button data-tab="det">รายละเอียด</button>
   <button data-tab="imp">นำเข้า CSV</button>
 </nav>
@@ -81,10 +87,22 @@
     <p class="muted" style="margin:6px 0">คลิกที่แถวเดือนเพื่อดูรายละเอียด · ภาษีที่ต้องชำระ = ภาษีขาย − ภาษีซื้อ (ยังไม่รวมยอดชำระเกินยกมา/เงินเพิ่ม/เบี้ยปรับ) · แยกเดือนตาม "เดือนที่นำยื่น"</p>
   </section>
 
+  <!-- ===== สรุปหัก ณ ที่จ่าย ===== -->
+  <section id="tab-wht" class="hide">
+    <div class="ex">
+      <b>Export Excel</b>
+      <span>เดือน</span><select id="wFrom"></select><span>ถึง</span><select id="wTo"></select>
+      <select id="wKind"><option value="all">ทั้งหมด (ภ.ง.ด.3 + 53 + ถูกหัก)</option><option value="pnd3">ภ.ง.ด.3 อย่างเดียว</option><option value="pnd53">ภ.ง.ด.53 อย่างเดียว</option><option value="recv">ถูกหัก ณ ที่จ่าย อย่างเดียว</option></select>
+      <button class="pri" id="exWht" style="background:#7030A0;border-color:#7030A0">⬇ หัก ณ ที่จ่าย</button>
+    </div>
+    <div class="wrap"><table id="whtTbl"></table></div>
+    <p class="muted" style="margin:6px 0">คลิกตัวเลขเพื่อดูรายละเอียด · <b>ภ.ง.ด.3</b> = V-pack หักภาษีบุคคลธรรมดา · <b>ภ.ง.ด.53</b> = V-pack หักภาษีนิติบุคคล (2 อย่างนี้ต้องนำส่งสรรพากร) · <b>ถูกหัก ณ ที่จ่าย</b> = ลูกค้าหักภาษีจากยอดที่จ่ายให้ V-pack (ใช้เป็นเครดิตภาษี) · "ราย" = จำนวนผู้มีเงินได้ในใบแนบ</p>
+  </section>
+
   <!-- ===== รายละเอียด ===== -->
   <section id="tab-det" class="hide">
     <div class="bar">
-      <select id="dKind"><option value="sel">ภาษีขาย</option><option value="buy">ภาษีซื้อ</option></select>
+      <select id="dKind"><option value="sel">ภาษีขาย</option><option value="buy">ภาษีซื้อ</option><option value="pnd3">ภ.ง.ด.3 (หักบุคคล)</option><option value="pnd53">ภ.ง.ด.53 (หักนิติบุคคล)</option><option value="recv">ถูกหัก ณ ที่จ่าย</option></select>
       <span>เดือนที่ยื่น</span><select id="dMonth"></select>
       <input type="text" id="dSearch" placeholder="ค้นหา ชื่อ / เลขที่ / เลขผู้เสียภาษี" style="width:260px">
       <span class="sp"></span>
@@ -96,9 +114,9 @@
   <!-- ===== นำเข้า ===== -->
   <section id="tab-imp" class="hide">
     <div class="drop" id="drop">
-      ลากไฟล์ <b>PVATSEL5.CSV</b> (ภาษีขาย) / <b>PVATBUY5.CSV</b> (ภาษีซื้อ) จาก Autoflight มาวางที่นี่
+      ลากไฟล์จาก Autoflight มาวางที่นี่ — <b>PVATSEL5</b> (ภาษีขาย) · <b>PVATBUY5</b> (ภาษีซื้อ) · <b>PTAX3</b> (ภ.ง.ด.3) · <b>PTAX5</b> (ภ.ง.ด.53) · <b>PTAX6</b> (ถูกหัก ณ ที่จ่าย)
       หรือ <input type="file" id="file" accept=".csv,.CSV" multiple>
-      <div class="muted" style="margin-top:4px">ระบบดูให้เองว่าเป็นไฟล์ซื้อหรือขาย · ถ้าเดือนนั้นมีข้อมูลอยู่แล้ว จะ<b>แทนที่</b>ด้วยข้อมูลใหม่ (นำเข้าซ้ำได้ ไม่ซ้ำซ้อน)</div>
+      <div class="muted" style="margin-top:4px">ระบบดูให้เองว่าเป็นไฟล์อะไร ใส่หลายไฟล์พร้อมกันได้ · ถ้าเดือนนั้นมีข้อมูลอยู่แล้ว จะ<b>แทนที่</b>ด้วยข้อมูลใหม่ (นำเข้าซ้ำได้ ไม่ซ้ำซ้อน)</div>
     </div>
     <div id="preview"></div>
     <div class="bar"><button class="pri hide" id="btnSave">💾 บันทึกลง Google Sheets</button><button class="hide" id="btnClear">ล้างรายการ</button></div>
@@ -121,7 +139,13 @@ const SCRIPT_URL_DEFAULT = 'https://script.google.com/macros/s/AKfycbxJPKF8-ooPF
 
 const TH  = ['','มกราคม','กุมภาพันธ์','มีนาคม','เมษายน','พฤษภาคม','มิถุนายน','กรกฎาคม','สิงหาคม','กันยายน','ตุลาคม','พฤศจิกายน','ธันวาคม'];
 const THS = ['','ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
-const KNAME = {sel:'ภาษีขาย', buy:'ภาษีซื้อ'};
+const KNAME = {sel:'ภาษีขาย', buy:'ภาษีซื้อ', pnd3:'ภ.ง.ด.3', pnd53:'ภ.ง.ด.53', recv:'ถูกหัก ณ ที่จ่าย'};
+const WHT = ['pnd3','pnd53','recv'];
+const isW = k => WHT.includes(k);
+const COND = {'1':'หัก ณ ที่จ่าย','2':'ออกให้ตลอดไป','3':'ออกให้ครั้งเดียว'};
+const WTITLE = {pnd3:'ใบแนบ ภ.ง.ด.3 — ภาษีหัก ณ ที่จ่าย (บุคคลธรรมดา)', pnd53:'ใบแนบ ภ.ง.ด.53 — ภาษีหัก ณ ที่จ่าย (นิติบุคคล)', recv:'ภาษีถูกหัก ณ ที่จ่าย (ลูกค้าหักจาก V-pack)'};
+const WWHO = {pnd3:'ชื่อผู้มีเงินได้ (บุคคล)', pnd53:'ชื่อผู้มีเงินได้ (นิติบุคคล)', recv:'ชื่อผู้หักภาษี (ลูกค้า)'};
+const WSH = {pnd3:'ภงด3', pnd53:'ภงด53', recv:'ถูกหัก'};
 const CO = 'บริษัท วี แพค การพิมพ์และบรรจุภัณฑ์ จำกัด  เลขประจำตัวผู้เสียภาษี 0105546027079  สาขาที่ 00001';
 const $ = id => document.getElementById(id);
 const fmt = n => (n<0?'(':'') + Math.abs(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}) + (n<0?')':'');
@@ -132,7 +156,7 @@ const mLabel = ym => `${TH[+ym.slice(4)]} ${+ym.slice(0,4)+543}`;
 const mShort = ym => `${THS[+ym.slice(4)]}${(+ym.slice(0,4)+543)%100}`;
 const beYear = ym => +ym.slice(0,4)+543;
 
-let DATA = {sel:[], buy:[]};   // แต่ละแถว: object
+let DATA = {sel:[], buy:[], pnd3:[], pnd53:[], recv:[]};   // แต่ละแถว: object
 let PENDING = [];              // ไฟล์ที่รอบันทึก
 
 function lsGet(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }
@@ -143,6 +167,9 @@ function askLogin(msg){ $('urlIn').value = getUrl(); $('keyIn').value = ''; if(m
 function status(msg, cls){ const s=$('status'); s.textContent=msg; s.className=cls||''; }
 
 /* ---------- โหลด / บันทึก ---------- */
+function toW(r){
+  return {m:String(r[0]), no:Number(r[1])||0, d:r[2], tax:r[3], name:r[4], addr:r[5], ty:r[6], rate:Number(r[7])||0, amt:Number(r[8])||0, vat:Number(r[9])||0, cond:String(r[10]||'')};
+}
 function toObj(r){
   return {m:String(r[0]), d:r[1], doc:r[2], run:r[3], name:r[4], tax:r[5], br:r[6],
           amt:Number(r[7])||0, vat:Number(r[8])||0, st:r[9]||'', ty:r[10]||''};
@@ -156,8 +183,9 @@ async function load(){
     const j = await res.json();
     if(j.auth === false){ lsSet('vatAppKey',''); askLogin('รหัสผ่านไม่ถูกต้อง'); return; }
     if(!j.ok) throw new Error(j.error);
-    DATA.sel = j.sel.map(toObj); DATA.buy = j.buy.map(toObj);
-    status(`โหลดแล้ว · ขาย ${fmtI(DATA.sel.length)} ใบ · ซื้อ ${fmtI(DATA.buy.length)} ใบ`,'ok');
+    DATA.sel = (j.sel||[]).map(toObj); DATA.buy = (j.buy||[]).map(toObj);
+    WHT.forEach(k => DATA[k] = (j[k]||[]).map(toW));
+    status(`โหลดแล้ว · ขาย ${fmtI(DATA.sel.length)} · ซื้อ ${fmtI(DATA.buy.length)} · ภ.ง.ด.3 ${fmtI(DATA.pnd3.length)} · ภ.ง.ด.53 ${fmtI(DATA.pnd53.length)} · ถูกหัก ${fmtI(DATA.recv.length)}`,'ok');
   }catch(e){ status('โหลดไม่สำเร็จ: '+e.message,'err'); }
   refreshAll();
 }
@@ -172,7 +200,7 @@ async function post(payload){
 
 /* ---------- ข้อมูลช่วย ---------- */
 function allMonths(){
-  return [...new Set([...DATA.sel, ...DATA.buy].map(r=>r.m))].sort();
+  return [...new Set(Object.values(DATA).flat().map(r=>r.m))].sort();
 }
 function yearMonths(){
   const y = +$('year').value;
@@ -180,7 +208,7 @@ function yearMonths(){
 }
 function agg(kind, m){
   const rows = DATA[kind].filter(r=>r.m===m);
-  return {n: rows.length, amt: r2(rows.reduce((s,r)=>s+r.amt,0)), vat: r2(rows.reduce((s,r)=>s+r.vat,0))};
+  return {n: isW(kind) ? new Set(rows.map(r=>r.no)).size : rows.length, amt: r2(rows.reduce((s,r)=>s+r.amt,0)), vat: r2(rows.reduce((s,r)=>s+r.vat,0))};
 }
 function noteOf(r){
   const n=[];
@@ -204,12 +232,12 @@ function refreshAll(){
 function refreshYear(){
   const ms = yearMonths();
   const opts = ms.map(m=>`<option value="${m}">${mLabel(m)}</option>`).join('');
-  $('exFrom').innerHTML = opts; $('exTo').innerHTML = opts;
-  if(ms.length) $('exTo').value = ms[ms.length-1];
+  $('exFrom').innerHTML = opts; $('exTo').innerHTML = opts; $('wFrom').innerHTML = opts; $('wTo').innerHTML = opts;
+  if(ms.length){ $('exTo').value = ms[ms.length-1]; $('wTo').value = ms[ms.length-1]; }
   const keep = $('dMonth').value;
   $('dMonth').innerHTML = opts;
   if(ms.includes(keep)) $('dMonth').value = keep; else if(ms.length) $('dMonth').value = ms[ms.length-1];
-  renderSum(); renderDet();
+  renderSum(); renderWht(); renderDet();
 }
 function renderSum(){
   const ms = yearMonths();
@@ -232,10 +260,52 @@ function renderSum(){
           <td class="n">${fmt(T.ba/k)}</td><td class="n">${fmt(T.bv/k)}</td><td class="n">${fmt(net/k)}</td><td></td></tr>`;
   } else h += `<tr><td colspan="9" class="c muted" style="padding:12px">ยังไม่มีข้อมูล — ไปที่แท็บ "นำเข้า CSV"</td></tr>`;
   $('sumTbl').innerHTML = h;
-  $('sumTbl').querySelectorAll('tr.click').forEach(tr => tr.onclick = () => { $('dMonth').value = tr.dataset.m; showTab('det'); renderDet(); });
+  $('sumTbl').querySelectorAll('tr.click').forEach(tr => tr.onclick = () => { if(isW($('dKind').value)) $('dKind').value='sel'; $('dMonth').value = tr.dataset.m; showTab('det'); renderDet(); });
 }
+function renderWht(){
+  const ms = yearMonths();
+  let h = `<tr><th rowspan="2">เดือนที่ยื่น</th><th colspan="3" class="w">ภ.ง.ด.3 (หักบุคคล)</th><th colspan="3" class="w">ภ.ง.ด.53 (หักนิติบุคคล)</th>
+           <th rowspan="2" class="w">รวมภาษีที่ต้องนำส่ง<br>(3 + 53)</th><th colspan="3" class="r">ถูกหัก ณ ที่จ่าย (ลูกค้าหักเรา)</th></tr>
+           <tr><th class="w">ราย</th><th class="w">เงินได้ที่จ่าย</th><th class="w">ภาษีที่หัก</th><th class="w">ราย</th><th class="w">เงินได้ที่จ่าย</th><th class="w">ภาษีที่หัก</th>
+           <th class="r">ราย</th><th class="r">ยอดที่ลูกค้าจ่าย</th><th class="r">ภาษีถูกหัก</th></tr>`;
+  const T={a:[0,0,0],b:[0,0,0],c:[0,0,0]};
+  const cell = (k,m,v,cls) => `<td class="${cls} k" data-k="${k}" data-m="${m}">${v}</td>`;
+  for(const m of ms){
+    const a=agg('pnd3',m), b=agg('pnd53',m), c=agg('recv',m);
+    [[T.a,a],[T.b,b],[T.c,c]].forEach(([t,x])=>{t[0]+=x.n;t[1]+=x.amt;t[2]+=x.vat;});
+    h += `<tr><td>${mLabel(m)}</td>${cell('pnd3',m,fmtI(a.n),'c')}${cell('pnd3',m,fmt(a.amt),'n')}${cell('pnd3',m,fmt(a.vat),'n')}
+          ${cell('pnd53',m,fmtI(b.n),'c')}${cell('pnd53',m,fmt(b.amt),'n')}${cell('pnd53',m,fmt(b.vat),'n')}
+          <td class="n"><b>${fmt(r2(a.vat+b.vat))}</b></td>${cell('recv',m,fmtI(c.n),'c')}${cell('recv',m,fmt(c.amt),'n')}${cell('recv',m,fmt(c.vat),'n')}</tr>`;
+  }
+  if(ms.length){
+    const k=ms.length, f=t=>`<td class="c">${fmtI(t[0])}</td><td class="n">${fmt(r2(t[1]))}</td><td class="n">${fmt(r2(t[2]))}</td>`,
+          g=t=>`<td></td><td class="n">${fmt(t[1]/k)}</td><td class="n">${fmt(t[2]/k)}</td>`;
+    h += `<tr class="tot"><td>รวมทั้งหมด</td>${f(T.a)}${f(T.b)}<td class="n">${fmt(r2(T.a[2]+T.b[2]))}</td>${f(T.c)}</tr>
+          <tr><td><i>เฉลี่ยต่อเดือน</i></td>${g(T.a)}${g(T.b)}<td class="n">${fmt((T.a[2]+T.b[2])/k)}</td>${g(T.c)}</tr>`;
+  } else h += `<tr><td colspan="11" class="c muted" style="padding:12px">ยังไม่มีข้อมูล — ไปที่แท็บ "นำเข้า CSV"</td></tr>`;
+  $('whtTbl').innerHTML = h;
+  $('whtTbl').querySelectorAll('td.k').forEach(td => td.onclick = () => { $('dKind').value = td.dataset.k; $('dMonth').value = td.dataset.m; showTab('det'); renderDet(); });
+}
+function renderDetW(kind, m, q){
+  const T=$('detTbl'); T.className = kind;
+  let rows = DATA[kind].filter(r=>r.m===m);
+  if(q) rows = rows.filter(r => (r.name+' '+r.tax+' '+r.ty+' '+r.addr).toLowerCase().includes(q));
+  let h = `<tr><th>ลำดับ</th><th>วันที่จ่าย</th><th>เลขประจำตัวผู้เสียภาษี</th><th>${WWHO[kind]}</th><th>ที่อยู่</th>
+           <th>ประเภทเงินได้</th><th>อัตรา %</th><th>${kind==='recv'?'ยอดที่ลูกค้าจ่าย':'จำนวนเงินที่จ่าย'}</th><th>${kind==='recv'?'ภาษีถูกหัก':'ภาษีที่หัก'}</th><th>เงื่อนไข</th></tr>`;
+  let a=0,v=0;
+  rows.forEach(r=>{
+    a+=r.amt; v+=r.vat;
+    h += `<tr><td class="c">${r.no}</td><td class="c">${esc(r.d)}</td><td>${esc(fmtTax(r.tax))}</td><td>${esc(r.name)}</td><td style="max-width:320px;overflow:hidden;text-overflow:ellipsis" title="${esc(r.addr)}">${esc(r.addr)}</td>
+          <td>${esc(r.ty)}</td><td class="c">${r.rate}</td><td class="n">${fmt(r.amt)}</td><td class="n">${fmt(r.vat)}</td><td class="c">${esc(COND[r.cond]||r.cond)}</td></tr>`;
+  });
+  h += rows.length ? `<tr class="tot"><td colspan="7">รวม ${fmtI(new Set(rows.map(r=>r.no)).size)} ราย (${fmtI(rows.length)} รายการ)</td><td class="n">${fmt(r2(a))}</td><td class="n">${fmt(r2(v))}</td><td></td></tr>`
+                   : `<tr><td colspan="10" class="c muted" style="padding:12px">ไม่มีข้อมูล</td></tr>`;
+  T.innerHTML = h;
+}
+function fmtTax(t){ t=String(t); return /^\d{13}$/.test(t) && t[0]!=='0' ? `${t[0]}-${t.slice(1,5)}-${t.slice(5,10)}-${t.slice(10,12)}-${t[12]}` : t; }
 function renderDet(){
   const kind=$('dKind').value, m=$('dMonth').value, q=$('dSearch').value.trim().toLowerCase();
+  if(isW(kind)) return renderDetW(kind, m, q);
   const T=$('detTbl'); T.className = kind;
   let rows = DATA[kind].filter(r=>r.m===m);
   if(q) rows = rows.filter(r => (r.name+' '+r.doc+' '+r.tax+' '+r.run).toLowerCase().includes(q));
@@ -258,7 +328,7 @@ function renderDet(){
 }
 function showTab(t){
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on', b.dataset.tab===t));
-  ['sum','det','imp'].forEach(x=>$('tab-'+x).classList.toggle('hide', x!==t));
+  ['sum','wht','det','imp'].forEach(x=>$('tab-'+x).classList.toggle('hide', x!==t));
 }
 
 /* ---------- อ่าน CSV จาก Autoflight ---------- */
@@ -279,16 +349,74 @@ function decode(buf){
   try{ return new TextDecoder('utf-8',{fatal:true}).decode(buf); }
   catch(e){ return new TextDecoder('windows-874').decode(buf); } // ไฟล์ Autoflight เป็นภาษาไทย ANSI
 }
+const THM = ['มกราคม','กุมภาพันธ์','มีนาคม','เมษายน','พฤษภาคม','มิถุนายน','กรกฎาคม','สิงหาคม','กันยายน','ตุลาคม','พฤศจิกายน','ธันวาคม'];
+const normName = s => String(s).replace(/\s+/g,' ').trim();
+// ชื่อใน PTAX ถูกตัดสั้น → หาชื่อเต็มจากข้อมูลภาษีซื้อ/ขายที่มีเลขผู้เสียภาษีตรงกัน
+function fullName(tax, rawName){
+  const n = normName(rawName); if(!tax || !n) return n;
+  if(String(rawName).length < 52) return n;          // ชื่อไม่ถูกตัด ใช้ตามรายงาน
+  let best = '';
+  for(const r of [...DATA.buy, ...DATA.sel]){
+    if(r.tax !== tax) continue;
+    const full = normName(r.name);
+    if(full.length > n.length && full.startsWith(n) && (!best || full.length < best.length)) best = full;
+  }
+  return best || n;
+}
+function convertWht(rows, H){
+  const ix = n => H.indexOf(n);
+  const msgs = rows.filter(r=>String(r[ix('subhdlevel')]).trim()==='0').map(r=>r[ix('subheadmsg')]||'').join(' ');
+  let kind = null;
+  if(/ภ\.ง\.ด\.\s*53/.test(msgs)) kind = msgs.includes('ผู้มีหน้าที่ถูกหักภาษี') ? 'recv' : 'pnd53';
+  else if(/ภ\.ง\.ด\.\s*3(?!\d)/.test(msgs)) kind = 'pnd3';
+  const data = rows.slice(1).filter(r => r.length >= H.length && String(r[ix('subhdlevel')]).trim()==='1');
+  if(!data.length) throw new Error('ไฟล์นี้ไม่มีรายการ (มีแต่หัวคอลัมน์) — อาจไม่มีข้อมูลในช่วงที่เลือก หรือเลือกรายงานผิดตัว');
+  if(!kind) throw new Error('อ่านไม่ออกว่าเป็นรายงาน ภ.ง.ด. อะไร (รองรับ ภ.ง.ด.3, ภ.ง.ด.53, ถูกหัก ณ ที่จ่าย)');
+  const out=[]; let month=null, no=0, cur=null;
+  const pushLine = (r) => out.push([month, no, cur.d, cur.tax, '', '', r[ix('group')].trim(), Number(r[ix('rate')])||0,
+                                   Number(r[ix('amt')])||0, Number(r[ix('vatamt')])||0, (r[ix('cond')].trim() || cur.cond)]);
+  let recLines = [];
+  const close = () => { if(cur){ const nm = String(cur.raw||'').length >= 52 ? fullName(cur.tax, cur.name.padEnd(52)) : normName(cur.name); recLines.forEach(L => { L[4]=nm; L[5]=normName(cur.addr); }); } recLines=[]; };
+  for(const r of rows.slice(1)){
+    if(r.length < H.length) continue;
+    const lvl = String(r[ix('subhdlevel')]).trim();
+    if(lvl==='0'){
+      const mm = String(r[ix('subheadmsg')]).match(/ประจำเดือน\s+(\S+)\s+(\d{4})/);
+      if(mm && THM.includes(mm[1])){
+        const nm = `${+mm[2]-543}${String(THM.indexOf(mm[1])+1).padStart(2,'0')}`;
+        if(nm !== month){ close(); cur=null; month = nm; no = 0; }
+      }
+      continue;
+    }
+    if(lvl!=='1' || !month) continue;
+    const name = r[ix('name')].trim(), date = r[ix('date')].trim();
+    if(date && date !== '/  /'){
+      close();
+      const dp = date.split('/'); no++;
+      cur = {d: dp.length===3 ? `${dp[0]}/${dp[1]}/${+dp[2]+543}` : date, tax: (r[ix('taxid')].trim() || name).replace(/\s/g,''), name:'', addr:'', cond:r[ix('cond')].trim()};
+      pushLine(r); recLines.push(out[out.length-1]);
+    } else if(cur){
+      if(name.startsWith('ชื่อ')){ cur.name = name.slice(4); cur.raw = r[ix('name')]; }
+      else if(name.startsWith('ที่อยู่')) cur.addr = name.slice(7);
+      else if(name) cur.addr += ' ' + name;
+      if((Number(r[ix('amt')])||0) !== 0){ pushLine(r); recLines.push(out[out.length-1]); }
+    }
+  }
+  close();
+  if(!out.length) throw new Error('ไม่พบรายการในไฟล์');
+  return {kind, rows: out, months: [...new Set(out.map(r=>r[0]))].sort()};
+}
 function convertAutoflight(text){
   const rows = parseCSV(text);
   const H = rows[0].map(h=>h.trim().toLowerCase());
+  if(H.includes('vatamt') && H.includes('cond')) return convertWht(rows, H);
   const ix = n => H.indexOf(n);
   let kind = H.includes('vatdate') ? 'buy' : (H.includes('date') && H.includes('amt')) ? 'sel' : null;
   if(!kind){
     const msg = rows.map(r=>r[ix('subheadmsg')]||'').join(' ');
     kind = msg.includes('ภาษีซื้อ') ? 'buy' : msg.includes('ภาษีขาย') ? 'sel' : null;
   }
-  if(!kind || ix('gyrmth')<0) throw new Error('ไม่ใช่ไฟล์รายงานภาษีซื้อ/ภาษีขายจาก Autoflight');
+  if(!kind || ix('gyrmth')<0) throw new Error('ไม่ใช่ไฟล์รายงานภาษีจาก Autoflight (PVATSEL5 / PVATBUY5 / PTAX3 / PTAX5 / PTAX6)');
   const iD = ix(kind==='buy'?'vatdate':'date'), iA = ix(kind==='buy'?'amt1':'amt'), iV = ix(kind==='buy'?'vat1':'vat');
   const out=[];
   for(const r of rows.slice(1)){
@@ -321,12 +449,14 @@ function renderPreview(){
   for(const p of PENDING){
     if(p.error){ h += `<div class="card"><h3>❌ ${esc(p.name)}</h3><span class="neg">${esc(p.error)}</span></div>`; continue; }
     const have = new Set(DATA[p.kind].map(r=>r.m));
-    let t = `<table class="${p.kind}" style="width:auto"><tr><th>เดือนที่ยื่น</th><th>จำนวนใบ</th><th>มูลค่า</th><th>${KNAME[p.kind]}</th><th>ใน Google Sheets</th></tr>`;
+    const W = isW(p.kind), IA = W?8:7, IV = W?9:8, unit = W?'ราย':'ใบ';
+    const cnt = (rs) => W ? new Set(rs.map(r=>W?r[1]:r)).size : rs.length;
+    let t = `<table class="${p.kind}" style="width:auto"><tr><th>เดือนที่ยื่น</th><th>จำนวน${unit}</th><th>${W?'เงินได้':'มูลค่า'}</th><th>${W?'ภาษี':KNAME[p.kind]}</th><th>ใน Google Sheets</th></tr>`;
     for(const m of p.months){
       const rs = p.rows.filter(r=>r[0]===m);
-      const old = DATA[p.kind].filter(r=>r.m===m).length;
-      t += `<tr><td>${mLabel(m)}</td><td class="c">${rs.length}</td><td class="n">${fmt(r2(rs.reduce((s,r)=>s+r[7],0)))}</td><td class="n">${fmt(r2(rs.reduce((s,r)=>s+r[8],0)))}</td>
-            <td>${have.has(m) ? `<span class="warn">มีอยู่แล้ว ${old} ใบ → จะแทนที่</span>` : '<span style="color:#375623">ใหม่</span>'}</td></tr>`;
+      const old = agg(p.kind, m).n;
+      t += `<tr><td>${mLabel(m)}</td><td class="c">${cnt(rs)}</td><td class="n">${fmt(r2(rs.reduce((s,r)=>s+r[IA],0)))}</td><td class="n">${fmt(r2(rs.reduce((s,r)=>s+r[IV],0)))}</td>
+            <td>${have.has(m) ? `<span class="warn">มีอยู่แล้ว ${old} ${unit} → จะแทนที่</span>` : '<span style="color:#375623">ใหม่</span>'}</td></tr>`;
     }
     h += `<div class="card"><h3><span class="tag ${p.kind}">${KNAME[p.kind]}</span> ${esc(p.name)} · ${p.rows.length} รายการ</h3>${t}</table></div>`;
   }
@@ -456,6 +586,75 @@ async function exportAll(){
   xPage(ws);
   await download(wb, `รายงานภาษีซื้อ-ขาย_${rangeLabel(ms)}.xlsx`);
 }
+function xWhtSheet(wb, name, kind, m){
+  const color = kind==='recv' ? 'FFC55A11' : 'FF7030A0', tfill = kind==='recv' ? 'FFFBE5D6' : 'FFECE2F5';
+  const ws = wb.addWorksheet(name);
+  ws.getCell('A1').value = WTITLE[kind]; ws.getCell('A1').font = XF.font({bold:true,size:13});
+  ws.getCell('A2').value = `ประจำเดือน ${mLabel(m)}   |   ${CO}`; ws.getCell('A2').font = XF.font({color:'FF595959'});
+  const hdr = ['ลำดับ','วันที่จ่าย','เลขประจำตัวผู้เสียภาษี',WWHO[kind],'ที่อยู่','ประเภทเงินได้','อัตรา %',kind==='recv'?'ยอดที่ลูกค้าจ่าย':'จำนวนเงินที่จ่าย',kind==='recv'?'ภาษีถูกหัก':'ภาษีที่หัก','เงื่อนไข'];
+  xHead(ws, hdr, [6,12,18,46,46,16,8,16,14,14], color);
+  const rows = DATA[kind].filter(r=>r.m===m);
+  let a=0, v=0;
+  rows.forEach((r,i)=>{
+    const rr=5+i; a+=r.amt; v+=r.vat;
+    [r.no, r.d, fmtTax(r.tax), r.name, r.addr, r.ty, r.rate, r.amt, r.vat, COND[r.cond]||r.cond].forEach((x,j)=>{ const c=ws.getCell(rr,j+1); c.value=x; c.font=XF.font(); c.border=XF.border; });
+    ws.getCell(rr,8).numFmt=XF.NUM; ws.getCell(rr,9).numFmt=XF.NUM;
+    [1,2,7,10].forEach(j=>ws.getCell(rr,j).alignment={horizontal:'center'});
+  });
+  const last=4+rows.length, tot=last+1, n=new Set(rows.map(r=>r.no)).size;
+  ws.getCell(tot,1).value = rows.length ? {formula:`MAX(A5:A${last})&" ราย"`, result:`${n} ราย`} : '0 ราย';
+  ws.getCell(tot,7).value = 'รวมทั้งเดือน';
+  ws.getCell(tot,8).value = {formula:`SUM(H5:H${Math.max(last,5)})`, result:r2(a)};
+  ws.getCell(tot,9).value = {formula:`SUM(I5:I${Math.max(last,5)})`, result:r2(v)};
+  for(let j=1;j<=10;j++){ const c=ws.getCell(tot,j); c.font=XF.font({bold:true}); c.fill=XF.fill(tfill); c.border=XF.border; if(j===8||j===9) c.numFmt=XF.NUM; }
+  if(rows.length) ws.autoFilter = `A4:J${last}`;
+  xPage(ws); ws.pageSetup.printTitlesRow='4:4';
+  return {name, last, tot, n, a:r2(a), v:r2(v)};
+}
+async function exportWht(){
+  const sel=$('wKind').value, f=$('wFrom').value, t=$('wTo').value;
+  const ms = yearMonths().filter(m=>m>=f && m<=t); if(!ms.length) return alert('ไม่มีข้อมูลในช่วงเดือนที่เลือก');
+  const kinds = sel==='all' ? WHT : [sel];
+  const wb = new ExcelJS.Workbook(); const ws = wb.addWorksheet('สรุป');
+  const refs = ms.map(m => { const o={m}; kinds.forEach(k => o[k] = xWhtSheet(wb, sel==='all' ? `${WSH[k]} ${mShort(m)}` : mShort(m), k, m)); return o; });
+  ws.getCell('A1').value = sel==='all' ? `สรุปภาษีหัก ณ ที่จ่าย ปี ${$('year').value}` : `สรุป${KNAME[sel]} ปี ${$('year').value}`;
+  ws.getCell('A1').font = XF.font({bold:true,size:14});
+  ws.getCell('A2').value = CO; ws.getCell('A2').font = XF.font({color:'FF595959'});
+  // คอลัมน์: เดือน | (ราย เงินได้ ภาษี) ต่อ kind | [รวมนำส่ง]
+  const groups = kinds.map(k => ({k, head: k==='recv' ? ['ราย','ยอดที่ลูกค้าจ่าย','ภาษีถูกหัก'] : ['ราย','เงินได้ที่จ่าย','ภาษีที่หัก']}));
+  const hdr=['เดือนที่ยื่น'], wid=[18], colors=['FF1F4E78'], colOf={};
+  groups.forEach(g=>{ colOf[g.k]=hdr.length+1; g.head.forEach(h=>{ hdr.push(`${KNAME[g.k]}\n${h}`); wid.push(h==='ราย'?8:16); colors.push(g.k==='recv'?'FFC55A11':'FF7030A0'); });
+    if(sel==='all' && g.k==='pnd53'){ hdr.push('รวมภาษีที่ต้องนำส่ง\n(ภ.ง.ด.3 + 53)'); wid.push(18); colors.push('FF7030A0'); colOf.net=hdr.length; } });
+  hdr.forEach((h,i)=>{ const c=ws.getCell(4,i+1); c.value=h; c.font=XF.font({bold:true,color:'FFFFFFFF'}); c.fill=XF.fill(colors[i]); c.border=XF.border; c.alignment={horizontal:'center',vertical:'middle',wrapText:true}; ws.getColumn(i+1).width=wid[i]; });
+  ws.getRow(4).height = 34;
+  const L = COLL;
+  refs.forEach((x,i)=>{
+    const r=5+i; const c0=ws.getCell(r,1); c0.value=mLabel(x.m); c0.font=XF.font(); c0.border=XF.border;
+    kinds.forEach(k=>{
+      const s=x[k], q=`'${s.name}'`, c=colOf[k];
+      const vals=[{formula:`IFERROR(MAX(${q}!A5:A${Math.max(s.last,5)}),0)`, result:s.n}, {formula:`${q}!H${s.tot}`, result:s.a}, {formula:`${q}!I${s.tot}`, result:s.v}];
+      vals.forEach((v,j)=>{ const cell=ws.getCell(r,c+j); cell.value=v; cell.border=XF.border; cell.font=XF.font({color:'FF008000'}); cell.numFmt = j===0?'#,##0':XF.NUM; if(j===0) cell.alignment={horizontal:'center'}; });
+    });
+    if(colOf.net){ const cell=ws.getCell(r,colOf.net); cell.value={formula:`${L(colOf.pnd3+2)}${r}+${L(colOf.pnd53+2)}${r}`, result:r2(x.pnd3.v+x.pnd53.v)}; cell.numFmt=XF.NUM; cell.font=XF.font({bold:true}); cell.border=XF.border; }
+  });
+  const tot=5+refs.length, nc=hdr.length;
+  ws.getCell(tot,1).value='รวมทั้งหมด'; ws.getCell(tot+1,1).value='เฉลี่ยต่อเดือน';
+  for(let j=2;j<=nc;j++){
+    const isCnt = hdr[j-1].endsWith('\nราย'), col=L(j);
+    let sum=0; for(let rr=5; rr<tot; rr++){ const v=ws.getCell(rr,j).value; sum += (v && typeof v==='object') ? (Number(v.result)||0) : (Number(v)||0); }
+    ws.getCell(tot,j).value={formula:`SUM(${col}5:${col}${tot-1})`, result:isCnt?sum:r2(sum)}; ws.getCell(tot,j).numFmt = isCnt?'#,##0':XF.NUM;
+    if(!isCnt){ ws.getCell(tot+1,j).value={formula:`AVERAGE(${col}5:${col}${tot-1})`, result:sum/refs.length}; ws.getCell(tot+1,j).numFmt=XF.NUM; }
+  }
+  for(let j=1;j<=nc;j++){ const c=ws.getCell(tot,j); c.font=XF.font({bold:true}); c.fill=XF.fill('FFECE2F5'); c.border=XF.border; const d=ws.getCell(tot+1,j); d.font=XF.font({italic:true}); d.border=XF.border; if(hdr[j-1].endsWith('\nราย')) c.alignment={horizontal:'center'}; }
+  const notes=['หมายเหตุ','• ข้อมูลจากรายงาน Autoflight PTAX3 (ภ.ง.ด.3), PTAX5 (ภ.ง.ด.53), PTAX6 (ภาษีถูกหัก ณ ที่จ่าย) — แยกตาม "ประจำเดือน" ในใบแนบ',
+    '• ภ.ง.ด.3 / ภ.ง.ด.53 = ภาษีที่ V-pack หักไว้จากผู้รับเงิน และต้องนำส่งสรรพากร',
+    '• ถูกหัก ณ ที่จ่าย = ลูกค้าหักภาษีจากยอดที่จ่ายให้ V-pack (เก็บหนังสือรับรอง 50 ทวิ ไว้ใช้เป็นเครดิตภาษี)',
+    '• "ราย" = จำนวนผู้มีเงินได้ในใบแนบ (1 รายอาจมีหลายประเภทเงินได้) · ตัวเลขสีเขียวดึงจากยอดรวมท้ายชีตแต่ละเดือน'];
+  sumNotes(ws, tot+3, notes);
+  ws.views=[{state:'frozen', ySplit:4}]; ws.pageSetup={orientation:'landscape', fitToPage:true, fitToWidth:1, fitToHeight:0, paperSize:9};
+  const fn = sel==='all' ? 'ภาษีหัก ณ ที่จ่าย' : KNAME[sel];
+  await download(wb, `รายงาน${fn}_${rangeLabel(ms)}.xlsx`);
+}
 async function exportOne(kind){
   const ms = exMonths(); if(!ms.length) return alert('ไม่มีข้อมูลในช่วงเดือนที่เลือก');
   const isB = kind==='buy', color = isB?'FF375623':'FF1F4E78', tfill = isB?'FFE2EFDA':'FFDDEBF7', T=KNAME[kind];
@@ -519,6 +718,7 @@ $('dDel').onclick = async () => {
 $('exAll').onclick = () => exportAll().catch(e=>alert('Export ไม่สำเร็จ: '+e.message));
 $('exBuy').onclick = () => exportOne('buy').catch(e=>alert('Export ไม่สำเร็จ: '+e.message));
 $('exSel').onclick = () => exportOne('sel').catch(e=>alert('Export ไม่สำเร็จ: '+e.message));
+$('exWht').onclick = () => exportWht().catch(e=>alert('Export ไม่สำเร็จ: '+e.message));
 refreshAll();
 load();
 </script>

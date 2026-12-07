@@ -105,7 +105,7 @@
       <select id="dKind"><option value="sel">ภาษีขาย</option><option value="buy">ภาษีซื้อ</option><option value="pnd3">ภ.ง.ด.3 (หักบุคคล)</option><option value="pnd53">ภ.ง.ด.53 (หักนิติบุคคล)</option><option value="recv">ถูกหัก ณ ที่จ่าย</option></select>
       <span>เดือนที่ยื่น</span><select id="dMonth"></select>
       <input type="text" id="dSearch" placeholder="ค้นหา ชื่อ / เลขที่ / เลขผู้เสียภาษี" style="width:260px">
-      <button class="pri" id="dPdf" title="ภาษีซื้อ/ขาย = แบบ Autoflight · ภ.ง.ด.3/53 = ใบแนบ">📄 PDF แบบฟอร์ม</button>
+      <button class="pri" id="dPdf" title="ภาษีซื้อ/ขาย = แบบ Autoflight · ภ.ง.ด.3/53 และถูกหัก ณ ที่จ่าย = แบบใบแนบ">📄 PDF แบบฟอร์ม</button>
       <button id="dPrint">🖨️ พิมพ์</button>
       <span class="sp"></span>
       <button class="del" id="dDel">ลบข้อมูลเดือนนี้</button>
@@ -187,7 +187,6 @@ async function load(){
     if(!j.ok) throw new Error(j.error);
     DATA.sel = (j.sel||[]).map(toObj); DATA.buy = (j.buy||[]).map(toObj);
     WHT.forEach(k => DATA[k] = (j[k]||[]).map(toW));
-    WHT.forEach(k => DATA[k].forEach(r => r.name = fullName(r.tax, r.name)));  // เติมชื่อเต็มจากข้อมูลภาษีซื้อ/ขาย
     status(`โหลดแล้ว · ขาย ${fmtI(DATA.sel.length)} · ซื้อ ${fmtI(DATA.buy.length)} · ภ.ง.ด.3 ${fmtI(DATA.pnd3.length)} · ภ.ง.ด.53 ${fmtI(DATA.pnd53.length)} · ถูกหัก ${fmtI(DATA.recv.length)}`,'ok');
   }catch(e){ status('โหลดไม่สำเร็จ: '+e.message,'err'); }
   refreshAll();
@@ -379,7 +378,7 @@ function convertWht(rows, H){
   const pushLine = (r) => out.push([month, no, cur.d, cur.tax, '', '', r[ix('group')].trim(), Number(r[ix('rate')])||0,
                                    Number(r[ix('amt')])||0, Number(r[ix('vatamt')])||0, (r[ix('cond')].trim() || cur.cond)]);
   let recLines = [];
-  const close = () => { if(cur){ const nm = fullName(cur.tax, cur.name); recLines.forEach(L => { L[4]=nm; L[5]=normName(cur.addr); }); } recLines=[]; };
+  const close = () => { if(cur){ const nm = String(cur.raw||'').length === 52 ? fullName(cur.tax, cur.name) : normName(cur.name); recLines.forEach(L => { L[4]=nm; L[5]=normName(cur.addr); }); } recLines=[]; };
   for(const r of rows.slice(1)){
     if(r.length < H.length) continue;
     const lvl = String(r[ix('subhdlevel')]).trim();
@@ -782,10 +781,17 @@ function whtGroup(kind, m){
 }
 function whtPagesHTML(kind, m){
   const L=whtGroup(kind,m); if(!L.length) return null;
-  const p=kind==='pnd3'?'3':'53', Y=+m.slice(0,4)+543, M=+m.slice(4);
+  const p=kind==='pnd3'?'3':'53', Y=+m.slice(0,4)+543, M=+m.slice(4), RV=kind==='recv';
+  // ถูกหัก ณ ที่จ่าย: ใช้รูปแบบใบแนบ ภ.ง.ด.53 แต่เปลี่ยนหัวให้เป็นฝั่ง "ถูกหัก" (แบบเดียวกับที่ Autoflight พิมพ์ PTAX6)
+  const T = RV ? {title:'รายละเอียดภาษีถูกหัก ณ ที่จ่าย', sub:`ลูกค้าหักภาษีจากยอดที่จ่ายให้บริษัท (รูปแบบตามใบแนบ ภ.ง.ด.53) · ประจำเดือน ${TH[M]} ${Y}`,
+                  tx:'เลขประจำตัวผู้เสียภาษีอากร (ของผู้ถูกหักภาษี ณ ที่จ่าย)', idOf:'(ของผู้มีหน้าที่หักภาษี ณ ที่จ่าย)',
+                  who:'ชื่อและที่อยู่ของผู้มีหน้าที่หักภาษี ณ ที่จ่าย (ลูกค้า)', taxH:'จำนวนเงินภาษี<br>ที่ถูกหักในครั้งนี้',
+                  t1:'รวมยอดเงินได้และภาษีที่ถูกหัก (แผ่นนี้)', t2:'รวมยอดเงินได้และภาษีที่ถูกหัก (ยอดรวมทุกแผ่น)'}
+              : {title:`ใบแนบ ภ.ง.ด.${p}`, sub:'', tx:'เลขประจำตัวผู้เสียภาษีอากร(13หลัก)', idOf:'(ของผู้มีเงินได้)', who:'ชื่อและที่อยู่ของผู้มีเงินได้', taxH:'รวมเงินภาษี<br>ที่หักและนำส่งในครั้งนี้',
+                  t1:`รวมยอดเงินได้และภาษีที่นำส่ง (นำไปรวมกับใบแนบ ภ.ง.ด.${p} แผ่นอื่น (ถ้ามี))`, t2:`รวมยอดเงินได้และภาษีที่นำส่ง (ยอดรวมกับใบแนบ ภ.ง.ด.${p} แผ่นก่อนหน้า (ถ้ามี))`};
   const sh=[]; for(let i=0;i<L.length;i+=WPER) sh.push(L.slice(i,i+WPER));
-  const head53=`<tr><th rowspan="2" style="width:5%">ลำดับ<br>ที่</th><th class="lt" style="width:33%;border-bottom:0">เลขประจำตัวผู้เสียภาษีอากร(13หลัก)* (ของผู้มีเงินได้)</th><th rowspan="2" style="width:7%">สาขาที่</th><th colspan="5" style="height:6mm">รายละเอียดเกี่ยวกับการจ่ายเงิน</th><th rowspan="2" style="width:11%">รวมเงินภาษี<br>ที่หักและนำส่งในครั้งนี้</th><th rowspan="2" style="width:6%">เงื่อนไข</th></tr>
-   <tr><th class="lt" style="border-top:0">ชื่อและที่อยู่ของผู้มีเงินได้<br>&nbsp;(ระบุให้ชัดเจนว่าเป็นบริษัทจำกัด ห้างหุ้นส่วนสามัญนิติบุคคล<br>&nbsp;&nbsp;และให้ระบุเลขที่ ตรอก/ซอย ถนน ตำบล/แขวง อำเภอ/เขต จังหวัด)</th><th style="width:9%">วัน เดือน ปี ที่จ่าย</th><th style="width:10%">ประเภทเงินได้<br>พึงประเมินที่จ่าย</th><th style="width:5%">อัตรา<br>ภาษี<br>ร้อยละ</th><th style="width:13%" colspan="2">จำนวนเงินที่จ่ายในครั้งนี้</th></tr>`;
+  const head53=`<tr><th rowspan="2" style="width:5%">ลำดับ<br>ที่</th><th class="lt" style="width:33%;border-bottom:0">เลขประจำตัวผู้เสียภาษีอากร(13หลัก)* ${T.idOf}</th><th rowspan="2" style="width:7%">สาขาที่</th><th colspan="5" style="height:6mm">รายละเอียดเกี่ยวกับการจ่ายเงิน</th><th rowspan="2" style="width:11%">${T.taxH}</th><th rowspan="2" style="width:6%">เงื่อนไข</th></tr>
+   <tr><th class="lt" style="border-top:0">${T.who}<br>&nbsp;(ระบุให้ชัดเจนว่าเป็นบริษัทจำกัด ห้างหุ้นส่วนสามัญนิติบุคคล<br>&nbsp;&nbsp;และให้ระบุเลขที่ ตรอก/ซอย ถนน ตำบล/แขวง อำเภอ/เขต จังหวัด)</th><th style="width:9%">วัน เดือน ปี ที่จ่าย</th><th style="width:10%">ประเภทเงินได้<br>พึงประเมินที่จ่าย</th><th style="width:5%">อัตรา<br>ภาษี<br>ร้อยละ</th><th style="width:13%" colspan="2">จำนวนเงินที่จ่ายในครั้งนี้</th></tr>`;
   const head3=`<tr><th rowspan="3" style="width:5%">ลำดับ<br>ที่</th><th class="lt" style="width:31%">เลขประจำตัวผู้เสียภาษีอากร(13หลัก)* (ของผู้มีเงินได้)</th><th style="width:10%">สาขาที่</th><th colspan="4" style="height:6mm">รายละเอียดเกี่ยวกับการจ่ายเงิน</th><th colspan="2">รวมเงินภาษีที่หักและนำส่งในครั้งนี้</th></tr>
    <tr><th class="lt" colspan="2">ชื่อผู้มีเงินได้ (ระบุให้ชัดเจนว่าเป็น นาย นาง นางสาว หรือ ยศ)</th><th rowspan="2" style="width:9%">วัน เดือน ปี ที่จ่าย</th><th rowspan="2" style="width:5%">อัตรา<br>ภาษี<br>ร้อยละ</th><th rowspan="2" colspan="2" style="width:15%">จำนวนเงินที่จ่ายแต่ละประเภท<br>เฉพาะคนหนึ่งๆในครั้งนี้</th><th rowspan="2" style="width:13%">จำนวนเงิน</th><th rowspan="2" style="width:7%">เงื่อนไข</th></tr>
    <tr><th class="lt" colspan="2">ที่อยู่ของผู้มีเงินได้ (ให้ระบุเลขที่ ตรอก/ซอย ถนน ตำบล/แขวง อำเภอ/เขต จังหวัด)</th></tr>`;
@@ -802,43 +808,23 @@ function whtPagesHTML(kind, m){
     cumA+=sa; cumT+=st; const last=si===sh.length-1;
     const span=p==='53'?6:5;
     const tot=(lbl,a,t)=>`<tr><td colspan="${span}" class="c">${lbl}</td><td colspan="2" class="r">${f2(a)}</td><td class="r">${f2(t)}</td><td class="blank"></td></tr>`;
-    out+=`<div class="wf"><div class="hd"><div class="tt">ใบแนบ ภ.ง.ด.${p}</div><div class="tx">เลขประจำตัวผู้เสียภาษีอากร(13หลัก)<b>${CORP.tax}</b></div><div class="br">สาขาที่<b>${CORP.br}</b></div><div class="sh">แผ่นที่<b>${si+1}.</b>ในจำนวน<b>${sh.length}.</b>แผ่น</div></div>
-    <table><thead>${p==='53'?head53:head3}</thead><tbody>${rows}</tbody><tfoot>${tot(`รวมยอดเงินได้และภาษีที่นำส่ง (นำไปรวมกับใบแนบ ภ.ง.ด.${p} แผ่นอื่น (ถ้ามี))`,sa,st)}${last?tot(`รวมยอดเงินได้และภาษีที่นำส่ง (ยอดรวมกับใบแนบ ภ.ง.ด.${p} แผ่นก่อนหน้า (ถ้ามี))`,cumA,cumT):''}</tfoot></table>
-    <div class="ft"><div class="nt"><i>(ให้กรอกลำดับที่ต่อเนื่องกันไปทุกแผ่นตามเงินได้แต่ละประเภท)</i><br><b>หมายเหตุ</b>
+    out+=`<div class="wf"><div class="hd"><div class="tt"${RV?' style="font-size:20px;top:0"':''}>${T.title}</div>${RV?`<div style="position:absolute;left:0;top:9.5mm;font-size:9.5px">${T.sub}</div>`:''}<div class="tx"${RV?' style="left:150mm"':''}>${T.tx}<b>${CORP.tax}</b></div><div class="br">สาขาที่<b>${CORP.br}</b></div><div class="sh">แผ่นที่<b>${si+1}.</b>ในจำนวน<b>${sh.length}.</b>แผ่น</div></div>
+    <table><thead>${p==='53'?head53:head3}</thead><tbody>${rows}</tbody><tfoot>${tot(T.t1,sa,st)}${last?tot(T.t2,cumA,cumT):''}</tfoot></table>
+    ${RV?`<div class="ft"><div class="nt"><b>หมายเหตุ</b><div class="in">1. รายการนี้คือภาษีที่ลูกค้าหักไว้จากยอดที่จ่ายให้บริษัท (บริษัทเป็นผู้ถูกหักภาษี) ไม่ใช่ใบแนบที่ต้องยื่นนำส่ง<br>
+    2. ใช้คู่กับหนังสือรับรองการหักภาษี ณ ที่จ่าย (50 ทวิ) ที่ได้รับจากลูกค้า เพื่อใช้เป็นเครดิตภาษี<br>
+    3. เงื่อนไขการหักภาษี: หัก ณ ที่จ่าย = 1 &nbsp;ออกให้ตลอดไป = 2 &nbsp;ออกให้ครั้งเดียว = 3<br>4. จากรายงาน Autoflight PTAX6 · จำนวน ${L.length} ราย</div></div>
+    <div class="sg">ขอรับรองว่าเป็นสำเนาอันถูกต้อง<br>ลงชื่อ ...................................................... กรรมการ<br>(......................................................)</div></div></div>`:`<div class="ft"><div class="nt"><i>(ให้กรอกลำดับที่ต่อเนื่องกันไปทุกแผ่นตามเงินได้แต่ละประเภท)</i><br><b>หมายเหตุ</b>
     <div class="in">1. ให้ระบุว่าจ่ายเป็นค่าอะไร เช่น ค่าเช่าอาคาร ค่าสอบบัญชี ค่าทนายความ ค่าวิชาชีพของแพทย์ ค่าก่อสร้าง รางวัล ส่วนลดหรือประโยชน์ใดๆ เนื่องจากการส่งเสริมการขาย รางวัลในการประกวดการแข่งขัน การชิงโชค ค่าจ้างแสดงภาพยนตร์ ร้องเพลงดนตรี ค่าจ้างทำของ ค่าจ้างโฆษณา ค่าขนส่งสินค้า ฯลฯ<br>
     2. เงื่อนไขการหักภาษีให้กรอกดังนี้ หัก ณ ที่จ่าย กรอก 1 &nbsp;ออกให้ตลอดไปกรอก 2 &nbsp;ออกให้ครั้งเดียว กรอก 3<br>&nbsp;&nbsp;&nbsp;เลขประจำตัวผู้เสียภาษีอากร (13หลัก)* หมายถึง<br>
     &nbsp;&nbsp;1. กรณีบุคคลธรรมดา ให้ใช้เลขประจำตัวประชาชนที่กรมการปกครองออกให้<br>&nbsp;&nbsp;2. กรณีนิติบุคคล ให้ใช้เลขทะเบียนนิติบุคคลที่กรมพัฒนาธุรกิจการค้าออกให้<br>&nbsp;&nbsp;3. กรณีอื่นๆนอกเหนือจาก 1 และ2 ให้ใช้เลขประจำตัวผู้เสียภาษีอากร(13หลัก) ที่กรมสรรพากรออกให้</div></div>
-    <div class="sg">ลงชื่อ ...................................................... ผู้จ่ายเงิน<br>(......................................................)<br>ตำแหน่ง...........................................................<br>ยื่นวันที่ ........ เดือน ..................... พ.ศ. ..............<div class="stp">ประทับตรา<br>นิติบุคคล<br>ถ้ามี</div></div></div></div>`;
+    <div class="sg">ลงชื่อ ...................................................... ผู้จ่ายเงิน<br>(......................................................)<br>ตำแหน่ง...........................................................<br>ยื่นวันที่ ........ เดือน ..................... พ.ศ. ..............<div class="stp">ประทับตรา<br>นิติบุคคล<br>ถ้ามี</div></div></div></div>`}`;
   });
-  return {html:out, css:WCSS, name:`ใบแนบ_ภงด.${p}_${M}-${Y}`};
+  return {html:out, css:WCSS, name: RV ? `ภาษีถูกหัก ณ ที่จ่าย_${M}-${Y}` : `ใบแนบ_ภงด.${p}_${M}-${Y}`};
 }
 
-// --- ภาษีถูกหัก ณ ที่จ่าย (ไม่มีแบบฟอร์มสรรพากร → รายงานแบบ Autoflight) ---
-function recvPagesHTML(m){
-  const L=whtGroup('recv',m); if(!L.length) return null;
-  const Y=+m.slice(0,4)+543, M=+m.slice(4), N=28, pages=[];
-  const lines=[]; L.forEach((w,i)=>w.items.forEach((it,j)=>lines.push({w,it,first:j===0,seq:i+1})));
-  for(let i=0;i<lines.length;i+=N) pages.push(lines.slice(i,i+N));
-  const cols=`<col style="width:5%"><col style="width:8%"><col style="width:13%"><col style="width:38%"><col style="width:12%"><col style="width:6%"><col style="width:10%"><col style="width:8%">`;
-  const head=`<tr><th class="c">ลำดับ</th><th>วันที่จ่าย</th><th>เลขประจำตัวผู้เสียภาษี<br>ของผู้หักภาษี</th><th>ชื่อผู้หักภาษี ณ ที่จ่าย (ลูกค้า)</th><th>ประเภทเงินได้</th><th class="r">อัตรา %</th><th class="r">จำนวนเงินที่จ่าย</th><th class="r">ภาษีถูกหัก</th></tr>`;
-  let GA=0, GV=0, out='';
-  pages.forEach((R,pi)=>{ let pa=0, pv=0, rows='';
-    for(const x of R){ pa+=x.it.amt; pv+=x.it.tax;
-      rows+=`<tr><td class="c">${x.first?x.seq+'.':''}</td><td>${x.first?dS(x.w.date):''}</td><td>${x.first?esc(x.w.id):''}</td><td class="t">${x.first?esc(x.w.name):''}</td><td>${esc(x.it.type)}</td><td class="r">${f2(x.it.rate)}</td><td class="r">${f2(x.it.amt)}</td><td class="r">${f2(x.it.tax)}</td></tr>`; }
-    GA+=pa; GV+=pv; const last=pi===pages.length-1;
-    out+=`<div class="wf"><div class="stmp">หน้า ${pi+1} / ${pages.length} · พิมพ์ ${PDFX.dt()}</div>
-    <div class="ttl">รายงานภาษีถูกหัก ณ ที่จ่าย (ลูกค้าหักภาษีจากยอดที่จ่ายให้บริษัท)<br>ประจำเดือน ${TH[M]} ปี ${Y}</div>
-    <div class="co"><div>ชื่อผู้ถูกหักภาษี : ${esc(CORP.name)}<br>ที่อยู่ : ${esc(CORP.addr)}</div><div class="rt">เลขประจำตัวผู้เสียภาษีอากร<br>${CORP.tax}</div></div>
-    <div class="dl"></div><table>${cols}<thead>${head}</thead></table><div class="dl"></div>
-    <table>${cols}<tbody>${rows}<tr class="sub"><td colspan="6"></td><td class="r sum">${f2(pa)}</td><td class="r sum">${f2(pv)}</td></tr>
-    ${last?`<tr class="tot"><td colspan="6">&nbsp;*** ร ว ม ***  (${L.length} ราย)</td><td class="r sum">${f2(GA)}</td><td class="r sum">${f2(GV)}</td></tr>`:''}</tbody></table>
-    ${last?`<div class="dl" style="border-top-style:double;border-top-width:3px"></div><div class="nt">หมายเหตุ : จากรายงาน Autoflight PTAX6 · ใช้คู่กับหนังสือรับรองการหักภาษี ณ ที่จ่าย (50 ทวิ) ที่ได้รับจากลูกค้า</div>`:''}</div>`;
-  });
-  return {html:out, css:VCSS, name:`ภาษีถูกหัก ณ ที่จ่าย_${M}-${Y}`};
-}
 function formFor(kind, m){
   if(!m) return null;
-  return isW(kind) ? (kind==='recv' ? recvPagesHTML(m) : whtPagesHTML(kind,m)) : vatPagesHTML(kind,m);
+  return isW(kind) ? whtPagesHTML(kind,m) : vatPagesHTML(kind,m);
 }
 
 /* ---------- ผูกปุ่ม ---------- */

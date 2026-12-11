@@ -107,6 +107,7 @@
       <input type="text" id="dSearch" placeholder="ค้นหา ชื่อ / เลขที่ / เลขผู้เสียภาษี" style="width:260px">
       <button class="pri" id="dPdf" title="ภาษีซื้อ/ขาย = แบบ Autoflight · ภ.ง.ด.3/53 และถูกหัก ณ ที่จ่าย = แบบใบแนบ">📄 PDF แบบฟอร์ม</button>
       <button id="dPrint">🖨️ พิมพ์</button>
+      <button id="dCsv" title="ไฟล์ CSV (UTF-8) ของประเภทและเดือนที่เลือก">⬇ CSV</button>
       <span class="sp"></span>
       <button class="del" id="dDel">ลบข้อมูลเดือนนี้</button>
     </div>
@@ -313,17 +314,17 @@ function renderDet(){
   if(q) rows = rows.filter(r => (r.name+' '+r.doc+' '+r.tax+' '+r.run).toLowerCase().includes(q));
   const isB = kind==='buy';
   let h = `<tr><th>ลำดับ</th><th>วันที่ใบกำกับ</th><th>เลขที่ใบกำกับ</th>${isB?'<th>เลขที่ออกใหม่</th>':''}
-           <th>${isB?'ชื่อผู้ขายสินค้า/ผู้ให้บริการ':'ชื่อผู้ซื้อสินค้า/ผู้รับบริการ'}</th><th>เลขประจำตัวผู้เสียภาษี</th><th>สถานประกอบการ</th>
+           <th>${isB?'ชื่อผู้ขายสินค้า/ผู้ให้บริการ':'ชื่อผู้ซื้อสินค้า/ผู้รับบริการ'}</th><th>เลขประจำตัวผู้เสียภาษี</th><th>สำนักงานใหญ่</th><th>สาขาที่</th>
            <th>มูลค่าสินค้า/บริการ</th><th>${KNAME[kind]}</th><th>รวมเงิน</th>${isB?'<th>ประเภท</th>':''}<th>หมายเหตุ</th></tr>`;
   let a=0,v=0;
   rows.forEach((r,i)=>{
     a+=r.amt; v+=r.vat;
     h += `<tr><td class="c">${i+1}</td><td class="c">${esc(r.d)}</td><td>${esc(r.doc)}</td>${isB?`<td>${esc(r.run)}</td>`:''}
-          <td>${esc(r.name)}</td><td>${esc(r.tax)}</td><td>${esc(r.br)}</td>
+          <td>${esc(r.name)}</td><td>${esc(r.tax)}</td><td class="c">${brCode(r).ho}</td><td class="c">${brCode(r).br}</td>
           <td class="n ${r.amt<0?'neg':''}">${fmt(r.amt)}</td><td class="n ${r.vat<0?'neg':''}">${fmt(r.vat)}</td><td class="n ${r.amt<0?'neg':''}">${fmt(r2(r.amt+r.vat))}</td>
           ${isB?`<td class="c">${esc(r.ty)}</td>`:''}<td class="note">${esc(noteOf(r))}</td></tr>`;
   });
-  const span = isB?7:6;
+  const span = isB?8:7;
   h += rows.length ? `<tr class="tot"><td colspan="${span}">รวม ${fmtI(rows.length)} รายการ</td><td class="n">${fmt(r2(a))}</td><td class="n">${fmt(r2(v))}</td><td class="n">${fmt(r2(a+v))}</td><td colspan="${isB?2:1}"></td></tr>`
                    : `<tr><td colspan="${span+4+(isB?1:0)}" class="c muted" style="padding:12px">ไม่มีข้อมูล</td></tr>`;
   T.innerHTML = h;
@@ -512,21 +513,22 @@ function xMonthSheet(wb, name, kind, m){
   ws.getCell('A1').value = 'รายงาน'+KNAME[kind]; ws.getCell('A1').font = XF.font({bold:true,size:13});
   ws.getCell('A2').value = `นำยื่นในเดือน ${mLabel(m)}   |   ${CO}`; ws.getCell('A2').font = XF.font({color:'FF595959'});
   const hdr = isB
-    ? ['ลำดับ','วันที่ใบกำกับ','เลขที่ใบกำกับ','เลขที่ออกใหม่','ชื่อผู้ขายสินค้า/ผู้ให้บริการ','เลขประจำตัวผู้เสียภาษี','สถานประกอบการ','มูลค่าสินค้า/บริการ','ภาษีซื้อ','รวมเงิน','ประเภทเอกสาร','หมายเหตุ']
-    : ['ลำดับ','วันที่ใบกำกับ','เลขที่ใบกำกับ','ชื่อผู้ซื้อสินค้า/ผู้รับบริการ','เลขประจำตัวผู้เสียภาษี','สถานประกอบการ','มูลค่าสินค้า/บริการ','ภาษีขาย','รวมเงิน','หมายเหตุ'];
-  const wid = isB ? [6,12,22,12,48,16,15,15,13,15,10,26] : [6,12,16,52,16,15,15,13,15,22];
+    ? ['ลำดับ','วันที่ใบกำกับ','เลขที่ใบกำกับ','เลขที่ออกใหม่','ชื่อผู้ขายสินค้า/ผู้ให้บริการ','เลขประจำตัวผู้เสียภาษี','สำนักงานใหญ่','สาขาที่','มูลค่าสินค้า/บริการ','ภาษีซื้อ','รวมเงิน','ประเภทเอกสาร','หมายเหตุ']
+    : ['ลำดับ','วันที่ใบกำกับ','เลขที่ใบกำกับ','ชื่อผู้ซื้อสินค้า/ผู้รับบริการ','เลขประจำตัวผู้เสียภาษี','สำนักงานใหญ่','สาขาที่','มูลค่าสินค้า/บริการ','ภาษีขาย','รวมเงิน','หมายเหตุ'];
+  const wid = isB ? [6,12,22,12,48,16,12,10,15,13,15,10,26] : [6,12,16,52,16,12,10,15,13,15,22];
   xHead(ws, hdr, wid, color);
-  const ac = isB?8:7, A=COLL(ac), V=COLL(ac+1), S=COLL(ac+2);
+  const ac = isB?9:8, A=COLL(ac), V=COLL(ac+1), S=COLL(ac+2), BC = isB?7:6;
   const rows = DATA[kind].filter(r=>r.m===m);
   let a=0, v=0;
   rows.forEach((r,i)=>{
     const rr = 5+i; a+=r.amt; v+=r.vat;
-    const vals = isB ? [i+1,r.d,r.doc,r.run,r.name,r.tax,r.br,r.amt,r.vat,null,r.ty,noteOf(r)]
-                     : [i+1,r.d,r.doc,r.name,r.tax,r.br,r.amt,r.vat,null,noteOf(r)];
+    const vals = isB ? [i+1,r.d,r.doc,r.run,r.name,r.tax,brCode(r).ho,brCode(r).br,r.amt,r.vat,null,r.ty,noteOf(r)]
+                     : [i+1,r.d,r.doc,r.name,r.tax,brCode(r).ho,brCode(r).br,r.amt,r.vat,null,noteOf(r)];
     vals.forEach((x,j)=>{ const c=ws.getCell(rr,j+1); c.value=x; c.font=XF.font(); c.border=XF.border; });
     ws.getCell(rr,ac+2).value = {formula:`${A}${rr}+${V}${rr}`, result:r2(r.amt+r.vat)};
     [ac,ac+1,ac+2].forEach(j=>ws.getCell(rr,j).numFmt=XF.NUM);
-    [1,2].forEach(j=>ws.getCell(rr,j).alignment={horizontal:'center'});
+    [1,2,BC,BC+1].forEach(j=>ws.getCell(rr,j).alignment={horizontal:'center'});
+    [BC-1,BC,BC+1].forEach(j=>ws.getCell(rr,j).numFmt='@');  // เก็บเป็นข้อความ เลข 0 นำหน้าไม่หาย
   });
   const last = 4+rows.length, tot = last+1;
   ws.getCell(tot,1).value = `${rows.length} รายการ`;
@@ -822,6 +824,23 @@ function whtPagesHTML(kind, m){
   return {html:out, css:WCSS, name: RV ? `ภาษีถูกหัก ณ ที่จ่าย_${M}-${Y}` : `ใบแนบ_ภงด.${p}_${M}-${Y}`};
 }
 
+// --- CSV รายเดือน (ข้อความ UTF-8 มี BOM ให้ Excel อ่านภาษาไทยได้) ---
+function csvFor(kind, m){
+  const q = v => '"' + String(v==null?'':v).replace(/"/g,'""') + '"', n2 = v => (Number(v)||0).toFixed(2);
+  const Y=+m.slice(0,4)+543, M=+m.slice(4); let head, rows;
+  if(isW(kind)){
+    head=['ลำดับ','วันที่จ่าย','เลขประจำตัวผู้เสียภาษี',WWHO[kind],'ที่อยู่','สาขาที่','ประเภทเงินได้','อัตราภาษี %',kind==='recv'?'ยอดที่ลูกค้าจ่าย':'จำนวนเงินที่จ่าย',kind==='recv'?'ภาษีถูกหัก':'ภาษีที่หัก','เงื่อนไข'];
+    rows=DATA[kind].filter(r=>r.m===m).map(r=>{ const bm=String(r.name).match(/สาขาที่\s*(\d{5})/); const br = kind==='pnd3' ? '' : bm ? bm[1] : '00000';
+      return [r.no, r.d, r.tax, r.name, r.addr, br, r.ty, n2(r.rate), n2(r.amt), n2(r.vat), r.cond]; });
+  } else {
+    const B=kind==='buy';
+    head=['ลำดับ','วันที่ใบกำกับ','เลขที่ใบกำกับ',...(B?['เลขที่ออกใหม่']:[]),B?'ชื่อผู้ขายสินค้า/ผู้ให้บริการ':'ชื่อผู้ซื้อสินค้า/ผู้รับบริการ','เลขประจำตัวผู้เสียภาษี','สำนักงานใหญ่','สาขาที่','มูลค่าสินค้า/บริการ',B?'ภาษีซื้อ':'ภาษีขาย','ประเภทเอกสาร','หมายเหตุ'];
+    rows=DATA[kind].filter(r=>r.m===m).map((r,i)=>{ const b=brCode(r); return [i+1, r.d, r.doc, ...(B?[r.run]:[]), r.name, r.tax, b.ho, b.br, n2(r.amt), n2(r.vat), r.ty, noteOf(r)]; });
+  }
+  if(!rows.length) return null;
+  const txt = '﻿' + [head, ...rows].map(r=>r.map(q).join(',')).join('\r\n') + '\r\n';
+  return {txt, name:`${KNAME[kind]}_${M}-${Y}.csv`};
+}
 function formFor(kind, m){
   if(!m) return null;
   return isW(kind) ? whtPagesHTML(kind,m) : vatPagesHTML(kind,m);
@@ -833,6 +852,8 @@ $('year').onchange = refreshYear;
 $('dKind').onchange = renderDet; $('dMonth').onchange = renderDet; $('dSearch').oninput = renderDet;
 $('btnReload').onclick = load;
 $('dPdf').onclick = e => { const R=formFor($('dKind').value, $('dMonth').value); if(!R) return alert('ไม่มีรายการในเดือนที่เลือก'); PDFX.pages(R.html, R.css, R.name, e.currentTarget); };
+$('dCsv').onclick = () => { const C=csvFor($('dKind').value, $('dMonth').value); if(!C) return alert('ไม่มีรายการในเดือนที่เลือก');
+  const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([C.txt],{type:'text/csv;charset=utf-8'})); a.download=C.name; document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href); a.remove();},1000); };
 $('dPrint').onclick = () => { const R=formFor($('dKind').value, $('dMonth').value); if(!R) return alert('ไม่มีรายการในเดือนที่เลือก'); PDFX.print(R.html, R.css, R.name); };
 $('btnSet').onclick = () => askLogin();
 $('urlCancel').onclick = () => $('dlg').close();
